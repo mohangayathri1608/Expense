@@ -177,18 +177,14 @@ class EB extends React.Component{
     return this.props.children;
   }
 }
-/* ================= SETTINGS =================
-   By default data is saved on THIS phone only.
-   To sync between you and your wife, create a free Firebase project and paste
-   its web config here, like: var FIREBASE_CONFIG={apiKey:"...",authDomain:"...",projectId:"...",appId:"..."};
-*/
+/* ================= SETTINGS ================= */
 var FIREBASE_CONFIG={
-  apiKey:"AIzaSyDREErsgEEYXhNh2ZBNqUtp6KIoqCT8ibQ",
-  authDomain:"expense-eb826.firebaseapp.com",
-  projectId:"expense-eb826",
-  storageBucket:"expense-eb826.firebasestorage.app",
-  messagingSenderId:"433846874855",
-  appId:"1:433846874855:web:c4fb3e9c7d9ce164e8a842"
+  apiKey:"AIzaSyArXquhCP1DiWub-tD60Gzzlmm78h3UY70",
+  authDomain:"expense-8fceb.firebaseapp.com",
+  projectId:"expense-8fceb",
+  storageBucket:"expense-8fceb.firebasestorage.app",
+  messagingSenderId:"784751203418",
+  appId:"1:784751203418:web:04f8444d1914db61cf3463"
 };
 
 function localDb(){
@@ -209,7 +205,9 @@ function getDb(){
   var fam="mg-7k2p9x4q";
   return loadScripts(["https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js","https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"]).then(function(){
     firebase.initializeApp(FIREBASE_CONFIG);var real=firebase.firestore();try{real.settings({experimentalForceLongPolling:true,merge:true})}catch(e){}
-    return{collection:function(){return real.collection("families").doc(fam).collection("tx")}};
+    try{real.enablePersistence({synchronizeTabs:true}).catch(function(){})}catch(e){}
+    var col=real.collection("families").doc(fam).collection("tx");
+    return{collection:function(){return{doc:function(id){return col.doc(id)},onSnapshot:function(n,e){return col.onSnapshot({includeMetadataChanges:true},n,e)}}}};
   });
 }
 
@@ -355,7 +353,7 @@ function App(){
     var timer=setTimeout(function(){if(!done)setStatus("Can’t connect. Check your internet and Firebase settings.")},10000);
     getDb().then(function(d){
       setDb(d);
-      un=d.collection("tx").onSnapshot(function(s){done=true;clearTimeout(timer);setStatus(FIREBASE_CONFIG?"Live · synced between phones":"Saved on this phone only");
+      un=d.collection("tx").onSnapshot(function(s){done=true;clearTimeout(timer);var md=s.metadata||{};setStatus(FIREBASE_CONFIG?(md.fromCache?"Can’t reach the database yet. Entries are kept on this phone and will sync when it connects.":(md.hasPendingWrites?"Syncing…":"Live · synced between phones")):"Saved on this phone only");
         var L=s.docs.map(function(x){var o=x.data();o.id=x.id;return o}).filter(function(o){return typeof o.amount=="number"&&o.date&&o.type!="income"});setTxs(L);backfill(d,L,s.metadata&&s.metadata.fromCache)},
         function(e){done=true;clearTimeout(timer);setStatus("Couldn’t load data: "+((e&&e.code)||e))});
     }).catch(function(e){setStatus("Couldn’t start: "+(e&&e.message||e))});
@@ -388,7 +386,7 @@ function App(){
   function save(rec,fail){
     if(!db){fail();return}
     var id="t"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-    rec.no=nextNo();db.collection("tx").doc(id).set(rec).then(function(){setOpen(false);var d=new Date(rec.date+"T00:00:00");setCur(new Date(d.getFullYear(),d.getMonth(),1))}).catch(fail);
+    rec.no=nextNo();db.collection("tx").doc(id).set(rec).catch(function(e){showToast("Couldn’t save to the database: "+((e&&e.code)||e),null)});setOpen(false);var d=new Date(rec.date+"T00:00:00");setCur(new Date(d.getFullYear(),d.getMonth(),1));
   }
   function del(t){if(delId==t.id){db.collection("tx").doc(t.id).delete().catch(function(){});setDelId("")}else{setDelId(t.id);setTimeout(function(){setDelId("")},2500)}}
 
@@ -407,7 +405,7 @@ function App(){
       var date=/^\d{4}-\d{2}-\d{2}$/.test(r.date||"")?r.date:td;
       var rec={type:"expense",amount:r2(amt),cat:"",note:note,date:date,who:who,split:norm(r.split,amt),created:Date.now(),no:nextNo()};
       var id="t"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-      await db.collection("tx").doc(id).set(rec);
+      db.collection("tx").doc(id).set(rec).catch(function(e){showToast("Couldn’t save to the database: "+((e&&e.code)||e),null)});
       var dd=new Date(date+"T00:00:00");setCur(new Date(dd.getFullYear(),dd.getMonth(),1));
       showToast("Added #"+rec.no+" "+note+" "+R(rec.amount)+" · "+rec.split.map(function(x){return x.m+" "+R(x.a)}).join(" + "),function(){db.collection("tx").doc(id).delete().catch(function(){})});
       return;
@@ -425,7 +423,7 @@ function App(){
         else{var op=parts(t);up.split=op.length==1?[{m:op[0].m,a:r2(na)}]:(function(){var f=r2(op[0].a/t.amount*na);return[{m:op[0].m,a:f},{m:op[1].m,a:r2(na-f)}]})()}
       }else if(c.split)up.split=norm(c.split,t.amount);
       if(!Object.keys(up).length)throw new Error("I couldn’t tell what to change in #"+t.no+".");
-      await db.collection("tx").doc(t.id).update(up);
+      db.collection("tx").doc(t.id).update(up).catch(function(e){showToast("Couldn’t save to the database: "+((e&&e.code)||e),null)});
       showToast("Edited #"+t.no+" "+(up.note||t.note||t.cat),function(){db.collection("tx").doc(t.id).update(old).catch(function(){})});
       return;
     }
@@ -471,7 +469,7 @@ function App(){
           h("div",{className:"a"},h("div",{className:"mono"},R(t.amount)),
             h("button",{className:"x",onClick:function(){del(t)}},delId==t.id?"Delete?":"\u2715")))}))}):h("div",{className:"empty"},D.m.length?"No matches":"Nothing this month. Tap + Add.")),
     h("div",{className:"msg"},status),
-    toast?h("div",{className:"toast"},h("span",null,toast.msg),h("button",{onClick:function(){toast.undo();setToast(null)}},"Undo")):null,
+    toast?h("div",{className:"toast"},h("span",null,toast.msg),toast.undo?h("button",{onClick:function(){toast.undo();setToast(null)}},"Undo"):null):null,
     h("div",{className:"fabs"},h("button",{className:"mic","aria-label":"Voice",onClick:openMic},"\ud83c\udf99"),h("button",{className:"fab",onClick:function(){setOpen(true)}},"+ Add")),
     voice?h(Voice,{dict:ed,onClose:function(){setVoice(false)},onSend:runVoice}):null,
     open?h(Sheet,{onClose:function(){setOpen(false)},onSave:save}):null);
