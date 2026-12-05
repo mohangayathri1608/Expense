@@ -207,7 +207,7 @@ function getDb(){
   if(!fam){fam=(prompt("Family code (use the same code on both phones):")||"").trim().toLowerCase().replace(/[^a-z0-9_-]/g,"");try{localStorage.setItem("fam",fam)}catch(e){}}
   if(!fam)return Promise.reject(new Error("a family code is needed"));
   return loadScripts(["https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js","https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"]).then(function(){
-    firebase.initializeApp(FIREBASE_CONFIG);var real=firebase.firestore();
+    firebase.initializeApp(FIREBASE_CONFIG);var real=firebase.firestore();try{real.settings({experimentalForceLongPolling:true,merge:true})}catch(e){}
     return{collection:function(){return real.collection("families").doc(fam).collection("tx")}};
   });
 }
@@ -356,7 +356,7 @@ function App(){
       setDb(d);
       un=d.collection("tx").onSnapshot(function(s){done=true;clearTimeout(timer);setStatus(FIREBASE_CONFIG?"Live · synced between phones":"Saved on this phone only");
         var L=s.docs.map(function(x){var o=x.data();o.id=x.id;return o}).filter(function(o){return typeof o.amount=="number"&&o.date&&o.type!="income"});setTxs(L);backfill(d,L,s.metadata&&s.metadata.fromCache)},
-        function(){setStatus("Couldn’t load data")});
+        function(e){done=true;clearTimeout(timer);setStatus("Couldn’t load data: "+((e&&e.code)||e))});
     }).catch(function(e){setStatus("Couldn’t start: "+(e&&e.message||e))});
     return function(){clearTimeout(timer);if(un)un()};
   },[]);
