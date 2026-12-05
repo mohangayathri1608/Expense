@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Our Expenses</title>
 <meta name="theme-color" content="#070b14">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
@@ -203,9 +206,7 @@ function localDb(){
 function loadScripts(u){return u.reduce(function(p,src){return p.then(function(){return new Promise(function(res,rej){var e=document.createElement("script");e.src=src;e.onload=res;e.onerror=function(){rej(new Error("couldn’t load Firebase"))};document.head.appendChild(e)})})},Promise.resolve())}
 function getDb(){
   if(!FIREBASE_CONFIG)return Promise.resolve(localDb());
-  var fam="";try{fam=localStorage.getItem("fam")||""}catch(e){}
-  if(!fam){fam=(prompt("Family code (use the same code on both phones):")||"").trim().toLowerCase().replace(/[^a-z0-9_-]/g,"");try{localStorage.setItem("fam",fam)}catch(e){}}
-  if(!fam)return Promise.reject(new Error("a family code is needed"));
+  var fam="mg-7k2p9x4q";
   return loadScripts(["https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js","https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"]).then(function(){
     firebase.initializeApp(FIREBASE_CONFIG);var real=firebase.firestore();try{real.settings({experimentalForceLongPolling:true,merge:true})}catch(e){}
     return{collection:function(){return real.collection("families").doc(fam).collection("tx")}};
@@ -476,6 +477,7 @@ function App(){
     open?h(Sheet,{onClose:function(){setOpen(false)},onSave:save}):null);
 }
 window.addEventListener("error",function(e){var r=document.getElementById("root");if(r&&!r.children.length||r&&/Loading expenses/.test(r.textContent))r.textContent="Error: "+(e.message||"unknown")});
+if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}
 ReactDOM.createRoot(document.getElementById("root")).render(h(EB,null,h(App)));
 })();
 </script>
